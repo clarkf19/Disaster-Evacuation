@@ -7,8 +7,12 @@ package com.mumbai.evacuation.model;
  *                   splits groups across shelters when needed, accounts for the
  *                   traffic earlier groups put on the roads, and re-routes groups
  *                   whose route got >= 20% slower once all traffic is loaded.
+ * MIN_COST_FLOW   — exact minimum-cost flow over travel times on empty roads and
+ *                   trains, solved for all groups at once, then the same re-routing.
+ *                   The exact reference the greedy strategy is measured against.
  */
 public enum EvacuationStrategy {
     NAIVE_NEAREST,
-    CAPACITY_AWARE
+    CAPACITY_AWARE,
+    MIN_COST_FLOW
 }

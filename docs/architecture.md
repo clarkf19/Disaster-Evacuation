@@ -68,7 +68,9 @@ Each group is split into walkers, train riders and drivers (default 50 / 30 / 20
 
 **Capacity-aware:** each group repeatedly takes the fastest shelter with free space, using costs that include the traffic already assigned, until the group is placed or no shelter is reachable. A group is split across shelters when one isn't enough. Afterwards, any allocation whose route is now ≥ 20 % slower than when it was assigned is re-routed with A\*, with its own traffic removed first.
 
-Both strategies are scored under the final traffic they produce. Metrics: people housed, turned away or stranded, person-weighted average and worst travel time, average distance, shelters over capacity, km of congested road, and re-route count.
+**Min-cost flow** (`MinCostFlow`, `EvacuationStrategy.MIN_COST_FLOW`): the network is source → sub-groups → usable shelters → sink, with travel times on empty roads as costs, solved by successive shortest paths with Johnson potentials. The plan is then loaded with traffic and re-routed like capacity-aware. People outside hazard zones carry a fixed penalty larger than any trip, so zones are emptied first when shelters run short. Congestion factors are ≥ 1, so the same flow without that penalty is a lower bound on any plan's average travel time (`EvacuationEngine.optimality`).
+
+All strategies are scored under the final traffic they produce. Metrics: people housed, turned away or stranded, person-weighted average and worst travel time, average distance, shelters over capacity, km of congested road, and re-route count.
 
 **Efficiency:** Dijkstra settles nodes in cost order, so `DijkstraEngine.searchToTargets(..., maxTargets = 1)` stops at the first shelter it reaches, which is exactly the nearest one. This works with hundreds of shelters without exploring the whole city.
 

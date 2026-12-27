@@ -63,6 +63,16 @@ Results are broken down by mode. Simulations run in a **sandbox** and never touc
   ```
   Headline: across all six scenarios, capacity-aware assignment housed at least as many people as the naive plan in 100 % of runs. On the western-suburbs stress test it housed 83.6 ± 1.1 % of evacuees, versus 3.9 ± 0.6 % for naive.
 
+### 3b. 🎯 How close to optimal?
+The capacity-aware strategy is greedy: it places one group at a time. A **minimum-cost flow** solver places everyone at once, and a **lower bound** (the same flow on empty roads, which no plan housing as many people can beat) shows how much room is left.
+- **Large evacuations:** over 30 randomised runs, average trips fell by **28.5 %** on the 82,000-person stress test (195 → 140 min) and **25.6 %** on the monsoon scenario (74 → 55 min), housing at least as many people.
+- **Small evacuations:** greedy is already within 3–9 % of the bound, and min-cost flow saves 1–6 %.
+- **Distance from the bound:** min-cost flow stays within about 2.5 % in five scenarios and 10 % on the stress test.
+- **Trade-offs:** it usually takes longer to compute, and the worst single trip is slightly longer in some small scenarios.
+- **Hazard zones first:** minimising the average alone left people inside flood zones without a place, so the solver fills places from hazard zones first.
+
+Full table: [`docs/optimality-results.md`](docs/optimality-results.md).
+
 The Command Centre also benchmarks **Dijkstra vs A\*** on long corridors. Both return the same optimal travel time, and A\* explores far fewer nodes.
 
 ### 4. 🤖 Emergency AI assistant
@@ -163,6 +173,7 @@ cd frontend && npm test
 | `POST` | `/api/live-route` | Hazard-aware route `{fromLat, fromLon, toLat, toLon, mode?}` — mode `DRIVE` / `WALK` / `TRANSIT` |
 | `GET` | `/api/flood-hotspots` · `/api/rail/stations` | Monsoon flooding spots / suburban stations (with open/closed status) |
 | `POST` | `/api/disasters/monsoon` | 🔒 Flood every chronic water-logging spot |
+| `POST` | `/api/evaluation/optimality` | Greedy vs exact min-cost flow and a lower bound, one run |
 | `POST` | `/api/evaluation/monte-carlo` | Repeated randomised runs → mean, sd, 95 % CI per metric and strategy |
 | `POST` | `/api/evaluation/sensitivity` | Sweep one assumption (`PERSONS_PER_VEHICLE`, `WINDOW_HOURS`, `CAPACITY_SCALE`, `WALK_SHARE`, `TRANSIT_SHARE`) |
 | `GET` | `/api/evacuation/defaults` | Default simulation assumptions |

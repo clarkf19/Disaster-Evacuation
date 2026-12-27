@@ -1,6 +1,7 @@
 package com.mumbai.evacuation.service;
 
 import com.mumbai.evacuation.disaster.HazardOverlay;
+import com.mumbai.evacuation.dto.EvacuationBenchmarkResult.OptimalityGap;
 import com.mumbai.evacuation.dto.EvacuationBenchmarkResult.StrategyMetrics;
 import com.mumbai.evacuation.dto.EvaluationDtos.*;
 import com.mumbai.evacuation.dto.SimulationParams;
@@ -77,6 +78,16 @@ public class EvaluationService {
                 summarize(results), round(100.0 * wins / runs), rows, System.currentTimeMillis() - start);
     }
 
+    /** Gap between greedy and exact assignment over the same randomised runs as {@link #monteCarlo}, in run order. */
+    public List<OptimalityGap> optimality(String scenarioId, SimulationParams params, int runs, long seed) {
+        EvacuationEngine.Scenario scenario = engine.preset(scenarioId);
+        HazardOverlay overlay = engine.overlayFor(scenario);
+        return IntStream.range(0, runs).parallel()
+                .mapToObj(i -> engine.optimality(randomise(scenario, new Random(seed + i),
+                        DEFAULT_SIZE_VARIATION, DEFAULT_JITTER_METERS), overlay, params))
+                .toList();
+    }
+
     public SensitivityResult sensitivity(SensitivityRequest req) {
         long start = System.currentTimeMillis();
         EvacuationEngine.Scenario scenario = engine.preset(req.scenarioId());
@@ -150,7 +161,7 @@ public class EvaluationService {
         return out;
     }
 
-    static Stat stat(double[] values) {
+    public static Stat stat(double[] values) {
         int n = values.length;
         double mean = Arrays.stream(values).average().orElse(0);
         double var = n > 1 ? Arrays.stream(values).map(v -> (v - mean) * (v - mean)).sum() / (n - 1) : 0;

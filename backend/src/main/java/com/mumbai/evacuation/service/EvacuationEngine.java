@@ -4,6 +4,7 @@ import com.mumbai.evacuation.algorithm.AStarEngine;
 import com.mumbai.evacuation.algorithm.CostModel;
 import com.mumbai.evacuation.algorithm.DijkstraEngine;
 import com.mumbai.evacuation.algorithm.EdgeCost;
+import com.mumbai.evacuation.algorithm.MinCostFlow;
 import com.mumbai.evacuation.algorithm.ShortestPathTree;
 import com.mumbai.evacuation.disaster.DisasterEvent;
 import com.mumbai.evacuation.disaster.DisasterType;
@@ -43,11 +44,20 @@ import java.util.*;
  * free space given the load already assigned, splitting across shelters when
  * needed. After all assignments, any route whose travel time grew by >= 20%
  * because of later load is recomputed (re-routing pass).
+ *
+ * MIN_COST_FLOW: the exact reference. All sub-groups are assigned at once by a
+ * minimum-cost flow over travel times on empty roads and trains, then loaded and
+ * re-routed like CAPACITY_AWARE. People inside a hazard zone get places first when
+ * shelters run short. Load only ever slows an edge down, so the cost of the
+ * same flow without that priority is a lower bound for every plan (see
+ * {@link #optimality}).
  */
 @Service
 public class EvacuationEngine {
 
     static final double REROUTE_THRESHOLD = 0.20;
+    /** Added per person outside a hazard zone: larger than any trip, so zones are emptied first when shelters run short. */
+    static final long OUTSIDE_ZONE_PENALTY_MS = 1_000_000_000L;
     private static final List<TravelMode> MODE_ORDER = List.of(TravelMode.WALK, TravelMode.TRANSIT, TravelMode.DRIVE);
 
     private final GraphService graphService;
@@ -154,12 +164,45 @@ public class EvacuationEngine {
     public StrategyMetrics simulate(Scenario scenario, HazardOverlay overlay, EvacuationStrategy strategy, SimulationParams params) {
         long start = System.currentTimeMillis();
         Run run = new Run(overlay, params);
-        if (strategy == EvacuationStrategy.NAIVE_NEAREST) {
-            run.naive(scenario.groups());
-        } else {
-            run.capacityAware(scenario.groups());
+        switch (strategy) {
+            case NAIVE_NEAREST -> run.naive(scenario.groups());
+            case CAPACITY_AWARE -> run.capacityAware(scenario.groups());
+            case MIN_COST_FLOW -> run.minCostFlow(scenario.groups());
         }
         return run.metrics(strategy, scenario.groups(), System.currentTimeMillis() - start);
+    }
+
+    /**
+     * How far the greedy strategy is from optimal. No plan housing the same number
+     * of people can have a lower average travel time than {@code lowerBoundMinutes},
+     * so the gap to it is an upper limit on what greedy loses.
+     */
+    public OptimalityGap optimality(Scenario scenario, HazardOverlay overlay, SimulationParams params) {
+        StrategyMetrics greedy = simulate(scenario, overlay, EvacuationStrategy.CAPACITY_AWARE, params);
+        long start = System.currentTimeMillis();
+        Run run = new Run(overlay, params);
+        run.minCostFlow(scenario.groups());
+        StrategyMetrics exact = run.metrics(EvacuationStrategy.MIN_COST_FLOW, scenario.groups(), System.currentTimeMillis() - start);
+        double bound = run.lowerBoundMinutes(scenario.groups(), greedy.evacueesHoused());
+        Set<String> inHazard = new HashSet<>();
+        for (EvacueeGroup g : scenario.groups()) {
+            if (!overlay.disastersAt(g.latitude(), g.longitude()).isEmpty()) inHazard.add(g.id());
+        }
+        return new OptimalityGap(greedy.totalEvacuees(), greedy.evacueesHoused(), exact.evacueesHoused(), round(bound),
+                greedy.avgEvacuationTimeMinutes(), exact.avgEvacuationTimeMinutes(),
+                percentAbove(greedy.avgEvacuationTimeMinutes(), bound), percentAbove(exact.avgEvacuationTimeMinutes(), bound),
+                greedy.maxEvacuationTimeMinutes(), exact.maxEvacuationTimeMinutes(),
+                scenario.groups().stream().filter(g -> inHazard.contains(g.id())).mapToInt(EvacueeGroup::count).sum(),
+                housedIn(greedy, inHazard), housedIn(exact, inHazard),
+                greedy.executionTimeMs(), exact.executionTimeMs());
+    }
+
+    private static double percentAbove(double value, double bound) {
+        return bound > 0 ? round(100.0 * (value - bound) / bound) : 0;
+    }
+
+    private static int housedIn(StrategyMetrics m, Set<String> groupIds) {
+        return m.groups().stream().filter(g -> groupIds.contains(g.id())).mapToInt(GroupOutcome::housed).sum();
     }
 
     private ScenarioSummary summarize(Scenario scenario, HazardOverlay overlay, SimulationParams params) {
@@ -192,6 +235,7 @@ public class EvacuationEngine {
         final List<Alloc> allocs = new ArrayList<>();
         final Map<String, Integer> unreachableByGroup = new HashMap<>();
         final Map<String, Long> sourceNodes = new HashMap<>();
+        final Map<SubGroup, long[]> emptyMillis = new HashMap<>();
         int reroutes = 0;
 
         Run(HazardOverlay overlay, SimulationParams params) {
@@ -309,6 +353,98 @@ public class EvacuationEngine {
             }
             rerouteSlowedAllocations();
             evaluateTimes();
+        }
+
+        /** Assigns every sub-group at once, minimising total travel time on empty roads and trains. */
+        void minCostFlow(List<EvacueeGroup> groups) {
+            FlowModel model = new FlowModel(groups, true);
+            model.solve(Long.MAX_VALUE);
+            for (int i = 0; i < model.subs.size(); i++) {
+                SubGroup sg = model.subs.get(i);
+                Map<Integer, Integer> arcs = model.arcs.get(i);
+                if (arcs.isEmpty()) {
+                    unreachableByGroup.merge(sg.group().id(), sg.persons(), Integer::sum);
+                    continue;
+                }
+                Map<SimShelter, Integer> chosen = new LinkedHashMap<>();
+                arcs.forEach((shelter, arc) -> {
+                    int persons = (int) model.flow.flowOn(arc);
+                    if (persons > 0) chosen.put(shelters.get(shelter), persons);
+                });
+                if (chosen.isEmpty()) continue;
+                Set<Long> targets = new HashSet<>();
+                chosen.keySet().forEach(s -> targets.add(s.nodeId));
+                ShortestPathTree tree = dijkstra.searchToTargets(graph, emptyCost.get(sg.mode()), sourceNode(sg.group()), targets);
+                chosen.forEach((shelter, persons) -> {
+                    PathResult path = tree.pathTo(shelter.nodeId);
+                    shelter.reserved += persons;
+                    shelter.arrivals += persons;
+                    addLoad(path, sg.mode(), persons);
+                    Alloc alloc = new Alloc(sg, shelter, persons, path, path.getTotalTravelTimeSeconds());
+                    alloc.housed = persons;
+                    allocs.add(alloc);
+                });
+            }
+            rerouteSlowedAllocations();
+            evaluateTimes();
+        }
+
+        /** Lowest average travel time any plan housing {@code persons} people could reach, in minutes. */
+        double lowerBoundMinutes(List<EvacueeGroup> groups, int persons) {
+            if (persons == 0) return 0;
+            MinCostFlow.Result result = new FlowModel(groups, false).solve(persons);
+            return result.cost() / 1000.0 / 60.0 / result.flow();
+        }
+
+        /**
+         * Travel time to each shelter on empty roads and trains in whole milliseconds, -1 if unusable or unreachable.
+         * Rounded down, so a flow's cost never exceeds the true one and stays a lower bound.
+         */
+        long[] millisToShelters(SubGroup sg) {
+            return emptyMillis.computeIfAbsent(sg, k -> {
+                long[] millis = new long[shelters.size()];
+                Arrays.fill(millis, -1);
+                Long src = sourceNode(sg.group());
+                if (src == null) return millis;
+                ShortestPathTree tree = dijkstra.searchToTargets(graph, emptyCost.get(sg.mode()), src, sheltersByNode.keySet());
+                for (int j = 0; j < millis.length; j++) {
+                    SimShelter s = shelters.get(j);
+                    if (s.usable() && tree.reached(s.nodeId)) millis[j] = (long) Math.floor(tree.costTo(s.nodeId) * 1000);
+                }
+                return millis;
+            });
+        }
+
+        /** Flow network source → sub-groups → usable shelters → sink; costs from {@link #millisToShelters}. */
+        private final class FlowModel {
+            final List<SubGroup> subs;
+            final List<Map<Integer, Integer>> arcs = new ArrayList<>(); // per sub-group: shelter index → arc id
+            final MinCostFlow flow;
+            final int source, sink;
+
+            FlowModel(List<EvacueeGroup> groups, boolean hazardZonesFirst) {
+                subs = split(groups);
+                source = subs.size() + shelters.size();
+                sink = source + 1;
+                flow = new MinCostFlow(sink + 1);
+                for (int i = 0; i < subs.size(); i++) {
+                    SubGroup sg = subs.get(i);
+                    boolean outside = overlay.disastersAt(sg.group().latitude(), sg.group().longitude()).isEmpty();
+                    flow.addArc(source, i, sg.persons(), hazardZonesFirst && outside ? OUTSIDE_ZONE_PENALTY_MS : 0);
+                    Map<Integer, Integer> reachable = new LinkedHashMap<>();
+                    arcs.add(reachable);
+                    long[] millis = millisToShelters(sg);
+                    for (int j = 0; j < millis.length; j++) {
+                        if (millis[j] >= 0) reachable.put(j, flow.addArc(i, subs.size() + j, sg.persons(), millis[j]));
+                    }
+                }
+                for (int j = 0; j < shelters.size(); j++) {
+                    SimShelter s = shelters.get(j);
+                    if (s.usable()) flow.addArc(subs.size() + j, sink, s.capacity, 0);
+                }
+            }
+
+            MinCostFlow.Result solve(long persons) { return flow.solve(source, sink, persons); }
         }
 
         /** Re-route any allocation whose route became >= 20% slower due to load assigned after it. */

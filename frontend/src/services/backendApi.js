@@ -124,6 +124,9 @@ export const benchmarkAlgorithms = () => request('/benchmark/algorithms');
 
 // --- Statistical evaluation ---
 export const runMonteCarlo  = (body) => request('/evaluation/monte-carlo', { method: 'POST', body });
+/** Greedy assignment vs exact min-cost flow; params as in compareStrategies. */
+export const measureOptimality = (scenarioId, params = {}) =>
+  request('/evaluation/optimality', { method: 'POST', body: { scenarioId, ...params } });
 export const runSensitivity = (body) => request('/evaluation/sensitivity', { method: 'POST', body });
 
 // --- Emergency chatbot ---

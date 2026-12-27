@@ -95,6 +95,32 @@ class EvacuationEngineTest {
     }
 
     @Test
+    void minCostFlowHousesAsManyPeopleFasterAndNeverBeatsTheLowerBound() {
+        for (String id : List.of("sion_flood", "western_suburbs_flood")) {
+            EvacuationEngine.Scenario scenario = engine.preset(id);
+            OptimalityGap gap = engine.optimality(scenario, engine.overlayFor(scenario), engine.getDefaults());
+            assertTrue(gap.maxHoused() >= gap.greedyHoused(), id);
+            assertTrue(gap.flowMinutes() <= gap.greedyMinutes(), id + " " + gap);
+            assertTrue(gap.greedyMinutes() >= gap.lowerBoundMinutes() - 0.01, id + " " + gap);
+            assertTrue(gap.flowMinutes() >= gap.lowerBoundMinutes() - 0.01, id + " " + gap);
+        }
+    }
+
+    @Test
+    void minCostFlowEmptiesHazardZonesFirstWhenSheltersRunShort() {
+        // Minimising the average alone would leave people inside the flood zones behind.
+        EvacuationEngine.Scenario scenario = engine.preset("western_suburbs_flood");
+        StrategyMetrics m = engine.simulate(scenario, com.mumbai.evacuation.model.EvacuationStrategy.MIN_COST_FLOW);
+        assertTrue(m.overflowEvacuees() > 0, "scenario should run out of shelter space");
+        for (GroupOutcome g : m.groups()) {
+            var group = scenario.groups().stream().filter(x -> x.id().equals(g.id())).findFirst().orElseThrow();
+            boolean inZone = !engine.overlayFor(scenario).disastersAt(group.latitude(), group.longitude()).isEmpty();
+            if (inZone) assertEquals("EVACUATED", g.status(), g.name());
+        }
+        for (ShelterLoad load : m.shelters()) assertTrue(load.arrivals() <= load.capacity(), load.name());
+    }
+
+    @Test
     void simulationsDoNotTouchLiveState() {
         Map<Long, Integer> before = new HashMap<>();
         shelterService.getAllShelters().forEach(s -> before.put(s.getId(), s.getCurrentOccupancy()));

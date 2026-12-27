@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as API from '../services/backendApi';
 import EvaluationPanel from './EvaluationPanel';
+import OptimalityPanel from './OptimalityPanel';
 import styles from './CommandCentre.module.css';
 
 const DEFAULT_SIM_PARAMS = {
@@ -289,6 +290,8 @@ export default function CommandCentre({ simulation, onSimulationChange }) {
           </p>
         </section>
       )}
+
+      <OptimalityPanel key={scenarioId} scenarioId={scenarioId} params={params} />
 
       <EvaluationPanel scenarioId={scenarioId} params={params} />
 

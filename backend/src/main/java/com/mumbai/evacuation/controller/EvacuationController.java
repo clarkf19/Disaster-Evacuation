@@ -1,6 +1,7 @@
 package com.mumbai.evacuation.controller;
 
 import com.mumbai.evacuation.dto.EvacuationBenchmarkResult.Comparison;
+import com.mumbai.evacuation.dto.EvacuationBenchmarkResult.OptimalityGap;
 import com.mumbai.evacuation.dto.EvacuationBenchmarkResult.StrategyMetrics;
 import com.mumbai.evacuation.dto.EvaluationDtos.*;
 import com.mumbai.evacuation.dto.SimulationParams;
@@ -47,11 +48,19 @@ public class EvacuationController {
         return evacuationEngine.compare(evacuationEngine.resolve(request), request.paramsOver(evacuationEngine.getDefaults()));
     }
 
-    /** POST /api/evacuation/simulate?strategy=NAIVE_NEAREST|CAPACITY_AWARE — run a single strategy. */
+    /** POST /api/evacuation/simulate?strategy=NAIVE_NEAREST|CAPACITY_AWARE|MIN_COST_FLOW — run a single strategy. */
     @PostMapping("/api/evacuation/simulate")
     public StrategyMetrics simulate(@RequestParam(defaultValue = "CAPACITY_AWARE") EvacuationStrategy strategy,
                                     @Valid @RequestBody SimulationRequest request) {
         return evacuationEngine.simulate(evacuationEngine.resolve(request), strategy,
+                request.paramsOver(evacuationEngine.getDefaults()));
+    }
+
+    /** POST /api/evaluation/optimality — greedy assignment vs exact min-cost flow and a lower bound, one run. */
+    @PostMapping("/api/evaluation/optimality")
+    public OptimalityGap optimality(@Valid @RequestBody SimulationRequest request) {
+        EvacuationEngine.Scenario scenario = evacuationEngine.resolve(request);
+        return evacuationEngine.optimality(scenario, evacuationEngine.overlayFor(scenario),
                 request.paramsOver(evacuationEngine.getDefaults()));
     }
 

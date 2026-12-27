@@ -46,6 +46,20 @@ public final class EvacuationBenchmarkResult {
             List<Allocation> allocations,
             List<GroupOutcome> groups) {}
 
+    /**
+     * Greedy (capacity-aware) assignment against exact minimum-cost flow, one run.
+     * The lower bound ignores congestion, so the real gaps are at most
+     * gapPercent (greedy) and flowGapPercent (minimum-cost flow).
+     */
+    public record OptimalityGap(int totalEvacuees, int greedyHoused, int maxHoused, double lowerBoundMinutes, double greedyMinutes,
+                                double flowMinutes, double gapPercent, double flowGapPercent,
+                                double greedyWorstMinutes, double flowWorstMinutes,
+                                int inHazardZone, int greedyHazardHoused, int flowHazardHoused,
+                                long greedyMs, long flowMs) {
+        public double greedyHousedPercent() { return 100.0 * greedyHoused / totalEvacuees; }
+        public double flowHousedPercent() { return 100.0 * maxHoused / totalEvacuees; }
+    }
+
     public record ModeStats(int persons, int housed, double avgMinutes) {}
 
     public record ShelterLoad(long id, String name, int capacity, int arrivals, int housed, boolean unsafe) {}
