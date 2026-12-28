@@ -156,7 +156,11 @@ class ApiTest {
     @Test
     void monsoonHotspotsCanBeActivatedAndListed() throws Exception {
         mvc.perform(get("/api/flood-hotspots")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.hotspots.length()").value(org.hamcrest.Matchers.greaterThan(5)));
+                .andExpect(jsonPath("$.hotspots.length()").value(org.hamcrest.Matchers.greaterThan(5)))
+                .andExpect(jsonPath("$.hotspots[0].residents").value(org.hamcrest.Matchers.greaterThan(1000)));
+        mvc.perform(get("/api/flood-risk")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(org.hamcrest.Matchers.greaterThan(100)))
+                .andExpect(jsonPath("$[0][2]").value(org.hamcrest.Matchers.greaterThanOrEqualTo(80.0)));
         mvc.perform(post("/api/disasters/monsoon")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/disasters/monsoon").header("X-Admin-Token", "test-token"))
                 .andExpect(status().isCreated());

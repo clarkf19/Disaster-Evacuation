@@ -71,14 +71,16 @@ public class EvacuationEngine {
                            List<DisasterEvent> disasters, List<EvacueeGroup> groups) {}
 
     public EvacuationEngine(GraphService graphService, ShelterService shelterService, FloodHotspotService hotspots,
+                            PopulationService population,
                             @Value("${evacuation.persons-per-vehicle:4}") double personsPerVehicle,
                             @Value("${evacuation.window-hours:3}") double evacuationWindowHours,
                             @Value("${evacuation.walk-share:0.5}") double walkShare,
-                            @Value("${evacuation.transit-share:0.3}") double transitShare) {
+                            @Value("${evacuation.transit-share:0.3}") double transitShare,
+                            @Value("${evacuation.shelter-share:0.15}") double shelterShare) {
         this.graphService = graphService;
         this.shelterService = shelterService;
         this.defaults = new SimulationParams(personsPerVehicle, evacuationWindowHours, 1.0, walkShare, transitShare);
-        this.presets = buildPresets(hotspots);
+        this.presets = buildPresets(hotspots, population, shelterShare);
     }
 
     public SimulationParams getDefaults() { return defaults; }
@@ -604,7 +606,7 @@ public class EvacuationEngine {
 
     // ------------------------------------------------------------------ presets
 
-    private static List<Scenario> buildPresets(FloodHotspotService hotspots) {
+    private static List<Scenario> buildPresets(FloodHotspotService hotspots, PopulationService population, double shelterShare) {
         List<Scenario> list = new ArrayList<>(List.of(
             new Scenario("sion_flood", "Sion Monsoon Heavy Flood",
                 "Severe urban flooding at Sion Circle blocking the Sion interchange. Evacuating Sion Koliwada, Kurla West and Dadar East.",
@@ -644,13 +646,21 @@ public class EvacuationEngine {
         List<DisasterEvent> monsoon = hotspots.asFloodEvents("sim-");
         if (!monsoon.isEmpty()) {
             List<EvacueeGroup> residents = new ArrayList<>();
+            List<EvacueeGroup> bySize = new ArrayList<>();
             int i = 1;
             for (FloodHotspotService.Hotspot h : hotspots.getHotspots()) {
-                residents.add(new EvacueeGroup("grp-" + i++, "Residents near " + h.name(), h.lat(), h.lon(), 3000, ""));
+                String id = "grp-" + i++, name = "Residents near " + h.name();
+                residents.add(new EvacueeGroup(id, name, h.lat(), h.lon(), 3000, ""));
+                int needShelter = (int) Math.round(shelterShare * population.residentsWithin(h.lat(), h.lon(), h.radiusMeters()));
+                if (needShelter > 0) bySize.add(new EvacueeGroup(id, name, h.lat(), h.lon(), needShelter, ""));
             }
             list.add(new Scenario("monsoon_hotspots", "Monsoon: all chronic flooding spots",
                     "Heavy monsoon day: every chronic water-logging spot floods at once and low-lying roads nearby are slowed. "
                         + "3,000 residents evacuate from around each spot.", monsoon, residents));
+            list.add(new Scenario("monsoon_population", "Monsoon: flooding spots, real population",
+                    "The same floods, with each group sized from the people who live in the flooded area (satellite-mapped "
+                        + "buildings scaled to Census 2011). Assumes " + Math.round(100 * shelterShare)
+                        + "% of them need a public shelter.", monsoon, bySize));
         }
         return List.copyOf(list);
     }

@@ -39,6 +39,7 @@ graph:
   shelters-resource: ${SHELTERS_RESOURCE:classpath:data/shelters.json}
   stations-resource: ${RAIL_STATIONS_RESOURCE:classpath:data/rail_stations.csv}
   rail-links-resource: ${RAIL_LINKS_RESOURCE:classpath:data/rail_links.csv}
+  population-resource: ${POPULATION_RESOURCE:classpath:data/population_grid.csv}
   hotspots-resource: ${FLOOD_HOTSPOTS_RESOURCE:classpath:data/flood_hotspots.json}
 
 # Evacuation model defaults (each can be overridden per simulation request)
@@ -50,6 +51,8 @@ evacuation:
   window-hours: ${EVAC_WINDOW_HOURS:3}
   walk-share: ${EVAC_WALK_SHARE:0.5}
   transit-share: ${EVAC_TRANSIT_SHARE:0.3}
+  # Assumed share of residents in a flooded area who need a public shelter (population-based scenario)
+  shelter-share: ${EVAC_SHELTER_SHARE:0.15}
 
 # Operator token protecting disaster / shelter mutations. Leave empty only for local development.
 security:

@@ -121,6 +121,15 @@ class EvacuationEngineTest {
     }
 
     @Test
+    void populationScenarioSizesGroupsFromResidents() {
+        var fixed = engine.preset("monsoon_hotspots");
+        var real = engine.preset("monsoon_population");
+        assertEquals(fixed.groups().size(), real.groups().size());
+        assertTrue(real.groups().stream().mapToInt(g -> g.count()).distinct().count() > 5, "groups should differ in size");
+        for (var g : real.groups()) assertTrue(g.count() > 500 && g.count() < 10_000, g.toString());
+    }
+
+    @Test
     void simulationsDoNotTouchLiveState() {
         Map<Long, Integer> before = new HashMap<>();
         shelterService.getAllShelters().forEach(s -> before.put(s.getId(), s.getCurrentOccupancy()));

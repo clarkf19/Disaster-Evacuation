@@ -54,6 +54,27 @@ class HazardOverlayTest {
     }
 
     @Test
+    void floodRiskModelDecidesWhichNearbyRoadsAreSlowed() {
+        Graph g = new Graph();
+        double[] risk = {95, 85, 40, Double.NaN};
+        double[] elevation = {20, 20, 2, 2}; // the model overrides low ground; without it the elevation rule applies
+        for (int i = 0; i < 4; i++) {
+            g.addNode(new Node(2 * i, 19.000 + i * 0.001, 72.800, elevation[i], risk[i], null, false));
+            g.addNode(new Node(2 * i + 1, 19.000 + i * 0.001, 72.801, elevation[i], risk[i], null, false));
+            g.addEdge(new Edge(i, 2 * i, 2 * i + 1, 105, "primary", 50, 300));
+        }
+        HazardOverlay overlay = HazardOverlay.build(g, List.of(flood(19.010, 72.800, 100, true)));
+        assertEquals(HazardOverlay.VERY_LOW_LYING_PENALTY, overlay.multiplier(g.getEdge(0)));
+        assertEquals(HazardOverlay.LOW_LYING_PENALTY, overlay.multiplier(g.getEdge(1)));
+        assertEquals(1.0, overlay.multiplier(g.getEdge(2)));
+        assertEquals(HazardOverlay.VERY_LOW_LYING_PENALTY, overlay.multiplier(g.getEdge(3)));
+        assertEquals(3, overlay.getLowLyingEdgeCount());
+
+        HazardOverlay farAway = HazardOverlay.build(g, List.of(flood(19.200, 72.800, 100, true)));
+        assertEquals(0, farAway.getLowLyingEdgeCount());
+    }
+
+    @Test
     void congestionOnlyHazardMultipliesTravelTime() {
         Graph g = lineGraph();
         HazardOverlay overlay = HazardOverlay.build(g, List.of(flood(19.000, 72.815, 200, false)));

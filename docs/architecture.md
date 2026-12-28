@@ -38,6 +38,8 @@ A\* uses each mode's speed bound (fastest road / 4.5 km/h / 40 km/h) for an admi
 ## 2b. Data pipeline (`scripts/build_datasets.py`)
 One reproducible script builds every dataset in `backend/src/main/resources/data/`:
 - **Roads**: OSMnx drive network (motorway → residential), largest strongly connected component.
+- **Flood risk**: the `flood_risk` column of `mumbai_nodes.csv` ranks junctions from 0 to 100 (`scripts/build_flood_risk.py`, tests in [flood-model-results.md](flood-model-results.md)). The model runs offline; the backend only reads its output.
+- **Population**: `population_grid.csv`, residents per ~250 m cell (`scripts/build_population.py`). It sizes the groups in the `monsoon_population` scenario.
 - **Elevation**: Copernicus GLO-30 heights sampled at every node, station, shelter and hotspot. This is a *surface* model, so dense built-up areas read somewhat high; it is used to rank ground as lower or higher, not as absolute water levels.
 - **Rail**: all-stop Mumbai Suburban Railway route relations from OpenStreetMap, giving ordered stations on each line.
 - **Shelters**: municipal schools from OpenStreetMap (BMC opens these as flood shelters). Capacity is estimated as campus area × 40 % built × 3 floors ÷ 3.5 m² per person (Sphere standard). A shelter is flagged flood-prone if it is low-lying or within 400 m of a chronic flooding spot.
@@ -52,7 +54,7 @@ For each road segment and each hazard circle, using the distance from the circle
 
 Overlapping hazards: a segment blocked by any hazard is blocked, and otherwise the largest multiplier applies. A shelter is *unsafe* if it lies inside any zone, or if it is flood-prone while any flood is active.
 
-**Water-logging:** while a flood is active, road and rail segments within max(2 km, 3 × flood radius) of it whose average elevation is ≤ 6 m are slowed ×1.3, or ×1.6 at ≤ 3 m. This makes routes prefer higher ground near floods. TomTom knows nothing about elevation, so during floods the route planner uses the graph route instead of live traffic.
+**Water-logging:** while a flood is active, road segments within max(2 km, 3 × flood radius) of it that rank at or above 80 for flood risk are slowed ×1.3, or ×1.6 from 90. Where the model has no coverage (rail, Thane, Navi Mumbai), average elevation ≤ 6 m or ≤ 3 m is used instead. The size of the slowdown is an assumption. TomTom knows nothing about flood risk, so during floods the route planner uses the graph route instead of live traffic.
 
 ## 4. Traffic model
 Road capacity is in vehicles/hour and rail capacity in persons/hour (30,000 per line and direction). Drivers become a road flow of `persons / personsPerVehicle / windowHours`, and train riders a rail flow of `persons / windowHours`. The congestion (or crowding) factor comes from the load/capacity ratio R:

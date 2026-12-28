@@ -1,0 +1,9 @@
+# Extra packages for scripts/build_population.py and scripts/build_flood_risk.py
+numpy
+pandas
+scipy
+scikit-learn
+rasterio>=1.4
+pyproj
+requests
+joblib

@@ -119,7 +119,7 @@ export default function DisasterPanel({ disasters, operatorMode, onLogin, runOpe
               className={styles.btnSmall}
               onClick={handleMonsoon}
               disabled={loading || !operatorMode}
-              title="Floods every chronic water-logging spot at once; nearby low-lying roads slow down"
+              title="Floods every chronic water-logging spot at once; nearby flood-prone roads slow down"
             >
               💧 Simulate a heavy monsoon day (flood all chronic spots)
             </button>

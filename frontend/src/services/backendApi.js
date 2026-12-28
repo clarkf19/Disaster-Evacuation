@@ -112,6 +112,8 @@ export const activateMonsoonHotspots = () => request('/disasters/monsoon', { met
 
 // --- Map layers ---
 export const getFloodHotspots = () => request('/flood-hotspots');
+/** Flood-prone cells from the risk model: [lat, lon, risk 80-100]. */
+export const getFloodRisk     = () => request('/flood-risk');
 export const getRailStations  = () => request('/rail/stations');
 
 // --- Evacuation simulation (sandboxed — never changes live state) ---

@@ -41,7 +41,8 @@ export default function App() {
   // Map layers
   const [hotspots, setHotspots] = useState([]);
   const [stations, setStations] = useState([]);
-  const [layers, setLayers] = useState({ hotspots: true, stations: false });
+  const [floodRisk, setFloodRisk] = useState([]);
+  const [layers, setLayers] = useState({ hotspots: true, floodRisk: false, stations: false });
 
   // Route state
   const [travelMode, setTravelMode] = useState('DRIVE'); // DRIVE | WALK | TRANSIT
@@ -125,6 +126,13 @@ export default function App() {
       API.getFloodHotspots().then(d => setHotspots(d.hotspots || [])).catch(() => {});
     }
   }, [online, hotspots.length]);
+
+  // The risk layer is off by default: load it the first time it is switched on.
+  useEffect(() => {
+    if (online && layers.floodRisk && floodRisk.length === 0) {
+      API.getFloodRisk().then(setFloodRisk).catch(() => {});
+    }
+  }, [online, layers.floodRisk, floodRisk.length]);
 
   // Poll fast while demo mode is moving people (hazards active, or shelters still emptying),
   // and very fast while the server is waking up so data appears as soon as it is ready.
@@ -400,6 +408,7 @@ export default function App() {
           simulation={activeTab === 'command' ? simulation : null}
           coverageBounds={config?.coverageBounds}
           hotspots={hotspots}
+          floodRisk={floodRisk}
           stations={stations}
           layers={layers}
           onToggleLayer={(key) => setLayers(l => ({ ...l, [key]: !l[key] }))}

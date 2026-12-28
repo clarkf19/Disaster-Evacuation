@@ -25,10 +25,11 @@ import java.util.*;
  * When several disasters overlap, an edge is blocked if any of them blocks it,
  * and the largest multiplier wins.
  *
- * Floods also affect the surrounding low-lying ground: within
- * {@link #FLOOD_INFLUENCE_FACTOR} × the zone radius (at least 2 km), road and rail
- * edges whose average elevation is at or below {@link #LOW_LYING_M} are slowed
- * (water-logging), more so below {@link #VERY_LOW_LYING_M}.
+ * Floods also affect the surrounding flood-prone roads: within
+ * {@link #FLOOD_INFLUENCE_FACTOR} × the zone radius (at least 2 km), edges the
+ * flood-risk model ranks at or above {@link #RISKY} are slowed (water-logging), more so
+ * from {@link #VERY_RISKY}. Where the model has no coverage (rail, Thane, Navi Mumbai)
+ * the same applies to edges at or below {@link #LOW_LYING_M} / {@link #VERY_LOW_LYING_M}.
  */
 public final class HazardOverlay {
 
@@ -39,6 +40,9 @@ public final class HazardOverlay {
     /** Elevation thresholds (m, Copernicus surface model) for water-logging penalties near floods. */
     public static final double LOW_LYING_M = 6.0;
     public static final double VERY_LOW_LYING_M = 3.0;
+    /** Flood-risk ranking (0-100): riskier than this share of the city's main roads. */
+    public static final double RISKY = 80;
+    public static final double VERY_RISKY = 90;
     public static final double LOW_LYING_PENALTY = 1.3;
     public static final double VERY_LOW_LYING_PENALTY = 1.6;
     static final double FLOOD_INFLUENCE_FACTOR = 3.0;
@@ -114,20 +118,28 @@ public final class HazardOverlay {
                 Map.copyOf(multipliers), lowLying);
     }
 
-    /** Water-logging penalty for low-lying road/rail edges near an active flood (1.0 = none). */
+    /** Water-logging penalty for flood-prone road/rail edges near an active flood (1.0 = none). */
     static double lowLyingPenalty(Edge edge, Node a, Node b, List<DisasterEvent> floods) {
-        if (floods.isEmpty() || edge.getKind() == Edge.Kind.TRANSFER || !a.hasElevation() || !b.hasElevation()) return 1.0;
-        double elevation = (a.getElevationM() + b.getElevationM()) / 2;
-        if (elevation > LOW_LYING_M) return 1.0;
+        if (floods.isEmpty() || edge.getKind() == Edge.Kind.TRANSFER) return 1.0;
+        double penalty = waterLogging(a, b);
+        if (penalty == 1.0) return 1.0;
         for (DisasterEvent f : floods) {
             double influence = Math.max(MIN_FLOOD_INFLUENCE_M, FLOOD_INFLUENCE_FACTOR * f.getAffectedRadiusMeters());
             double d = GeoUtils.pointToSegmentMeters(f.getCenterLatitude(), f.getCenterLongitude(),
                     a.getLatitude(), a.getLongitude(), b.getLatitude(), b.getLongitude());
-            if (d <= influence) {
-                return elevation <= VERY_LOW_LYING_M ? VERY_LOW_LYING_PENALTY : LOW_LYING_PENALTY;
-            }
+            if (d <= influence) return penalty;
         }
         return 1.0;
+    }
+
+    private static double waterLogging(Node a, Node b) {
+        if (a.hasFloodRisk() && b.hasFloodRisk()) {
+            double risk = (a.getFloodRisk() + b.getFloodRisk()) / 2;
+            return risk >= VERY_RISKY ? VERY_LOW_LYING_PENALTY : risk >= RISKY ? LOW_LYING_PENALTY : 1.0;
+        }
+        if (!a.hasElevation() || !b.hasElevation()) return 1.0;
+        double elevation = (a.getElevationM() + b.getElevationM()) / 2;
+        return elevation <= VERY_LOW_LYING_M ? VERY_LOW_LYING_PENALTY : elevation <= LOW_LYING_M ? LOW_LYING_PENALTY : 1.0;
     }
 
     public List<DisasterEvent> getDisasters() { return disasters; }
@@ -137,7 +149,7 @@ public final class HazardOverlay {
     public boolean isEgress(Edge edge) { return egressEdgeIds.contains(edge.getId()); }
     public double multiplier(Edge edge) { return multipliers.getOrDefault(edge.getId(), 1.0); }
     public int getBlockedEdgeCount() { return blockedEdgeIds.size(); }
-    /** Number of edges slowed because they are low-lying near a flood. */
+    /** Number of edges slowed because they are flood-prone and near a flood. */
     public int getLowLyingEdgeCount() { return lowLyingEdgeCount; }
 
     /** Driving cost function: free-flow time × hazard multipliers; blocked or non-road edges are impassable. */

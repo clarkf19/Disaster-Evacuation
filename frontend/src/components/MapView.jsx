@@ -240,6 +240,12 @@ function LayerToggles({ layers, onToggleLayer, hasHotspots, hasStations }) {
           💧 Monsoon flooding spots
         </label>
       )}
+      {hasHotspots && (
+        <label>
+          <input type="checkbox" checked={layers.floodRisk} onChange={() => onToggleLayer('floodRisk')} />
+          🌧️ Predicted flood-prone roads
+        </label>
+      )}
       {hasStations && (
         <label>
           <input type="checkbox" checked={layers.stations} onChange={() => onToggleLayer('stations')} />
@@ -268,6 +274,7 @@ export default function MapView({
   simulation,
   coverageBounds,
   hotspots = [],
+  floodRisk = [],
   stations = [],
   layers = { hotspots: false, stations: false },
   onToggleLayer,
@@ -304,6 +311,17 @@ export default function MapView({
       <MapClickHandler clickMode={clickMode} onMapClick={onMapClick} />
       <BoundsController routeResult={routeResult} simulation={simulation} />
 
+      {layers.floodRisk && floodRisk.map(([lat, lon, risk]) => (
+        <Circle
+          key={`${lat},${lon}`}
+          center={[lat, lon]}
+          radius={125}
+          pathOptions={{ stroke: false, fillColor: risk >= 90 ? '#1d4ed8' : '#60a5fa', fillOpacity: 0.5 }}
+        >
+          <Tooltip>Roads here rank as more flood-prone than {risk}% of the city’s main roads (model estimate)</Tooltip>
+        </Circle>
+      ))}
+
       {/* ── Route segments, coloured by traffic / hazard factor ── */}
       {layers.hotspots && hotspots.map(h => (
         <Fragment key={h.id}>
@@ -316,6 +334,7 @@ export default function MapView({
           <Marker position={[h.lat, h.lon]} icon={hotspotIcon}>
             <Tooltip>
               💧 <b>{h.name}</b>{h.elevationM != null ? ` · ${Math.round(h.elevationM)} m above sea level` : ''}<br />
+              {h.residents > 0 && <>About {(Math.round(h.residents / 100) * 100).toLocaleString()} people live within {h.radiusMeters} m<br /></>}
               <small>Chronic monsoon water-logging spot (approximate)</small>
             </Tooltip>
           </Marker>

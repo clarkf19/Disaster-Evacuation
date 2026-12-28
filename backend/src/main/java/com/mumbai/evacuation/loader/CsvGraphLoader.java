@@ -14,7 +14,7 @@ import java.util.*;
 /**
  * Loads the CSV datasets produced by scripts/build_datasets.py into a {@link Graph}.
  *
- * nodes:    id,latitude,longitude[,elevation_m]
+ * nodes:    id,latitude,longitude[,elevation_m][,flood_risk]
  * edges:    id,source,destination,distance_meters,road_type,speed_limit_kmh,capacity
  * stations: id,name,latitude,longitude,lines,elevation_m      (optional)
  * links:    from_station,to_station,line,distance_meters       (optional)
@@ -37,7 +37,7 @@ public final class CsvGraphLoader {
         Graph graph = new Graph();
 
         forEachRow(nodesCsv, "nodes", r -> graph.addNode(new Node(r.longValue("id"), r.doubleValue("latitude"),
-                r.doubleValue("longitude"), r.optionalDouble("elevation_m"), null, false)));
+                r.doubleValue("longitude"), r.optionalDouble("elevation_m"), r.optionalDouble("flood_risk"), null, false)));
 
         Map<String, String> roadTypes = new HashMap<>(); // share one String per road type
         forEachRow(edgesCsv, "edges", r -> {

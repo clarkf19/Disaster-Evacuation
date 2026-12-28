@@ -14,6 +14,8 @@
 | Dataset | Source | Notes |
 |---|---|---|
 | Road network (drivable + residential streets) | OpenStreetMap via OSMnx | Largest strongly connected component, so every node can reach every other |
+| Flood-prone ranking of 60,011 road junctions | Random forest on terrain, drains, railways and underpasses, trained on 32 documented flood spots | Tested on areas it never saw: AUC 0.76, against 0.52 for "low ground floods" and 0.72 for railway distance alone ([results](docs/flood-model-results.md)) |
+| Residents per ~250 m cell | Meta HRSL (CC BY 4.0) scaled to Census 2011 ward totals | Before scaling, HRSL put 8.9 % of people in the wrong ward, against 20.3 % for an even spread |
 | Elevation of every node, station and shelter | Copernicus DEM GLO-30 | A surface model: good for telling low ground from high, less so for absolute heights |
 | Suburban railway | OpenStreetMap route relations | Western, Central, Harbour, Trans-Harbour and more, with stations in line order |
 | Shelters | OpenStreetMap municipal schools + large open grounds | Capacity estimated from campus area (Sphere 3.5 m²/person); open grounds aren't used during floods |
@@ -24,7 +26,7 @@
   - 🚶 **Walk:** one-way streets don't apply.
   - 🚆 **Train:** walk to a suburban station, wait, ride, walk on. The route shows a step-by-step itinerary like "Western Line from Andheri to Dadar, 6 stops".
   - 🚗 **Drive:** uses live traffic when TomTom is configured.
-- **Elevation-aware during floods.** Low-lying roads and rail near an active flood are slowed (they're likely water-logged), so routes prefer higher ground. The card shows the lowest point on your route and warns if it's low. Flooded stations close, and trains won't stop there.
+- **Flood-risk aware.** Near an active flood, roads that a machine-learning model ranks as flood-prone are slowed, so routes avoid them. Rail, Thane and Navi Mumbai use low ground instead. The card shows the lowest point on your route and warns if it's low. Flooded stations close, and trains won't stop there.
 - Routes **always stay out of active hazard zones**. With a TomTom key, the backend asks TomTom for a live-traffic route with every hazard zone passed as an *avoid-area*, then **verifies the geometry server-side**. Without a key, if TomTom fails, or if the route would enter a zone, it uses our own A* on the road graph with hazards applied.
 - **People inside a hazard zone can still get out.** Road-blocking hazards block roads leading *into* or *through* the zone, while roads leading *away* from the centre stay passable with a slow-down penalty.
 - Whole road segments are tested against hazard circles (not just their midpoints), so long segments that cross a zone are caught.
@@ -61,13 +63,13 @@ Results are broken down by mode. Simulations run in a **sandbox** and never touc
   ```bash
   cd backend && ./mvnw test -Dsurefire.excludedGroups= -Dgroups=report
   ```
-  Headline: across all six scenarios, capacity-aware assignment housed at least as many people as the naive plan in 100 % of runs. On the western-suburbs stress test it housed 83.6 ± 1.1 % of evacuees, versus 3.9 ± 0.6 % for naive.
+  Headline: across all seven scenarios, capacity-aware assignment housed at least as many people as the naive plan in 100 % of runs. On the western-suburbs stress test it housed 83.6 ± 1.1 % of evacuees, versus 4.4 ± 0.6 % for naive.
 
 ### 3b. 🎯 How close to optimal?
 The capacity-aware strategy is greedy: it places one group at a time. A **minimum-cost flow** solver places everyone at once, and a **lower bound** (the same flow on empty roads, which no plan housing as many people can beat) shows how much room is left.
-- **Large evacuations:** over 30 randomised runs, average trips fell by **28.5 %** on the 82,000-person stress test (195 → 140 min) and **25.6 %** on the monsoon scenario (74 → 55 min), housing at least as many people.
+- **Large evacuations:** over 30 randomised runs, average trips fell by **28.2 %** on the 82,000-person stress test (198 → 142 min) and about **24 %** on the two monsoon scenarios (74 → 57 and 76 → 58 min), housing at least as many people.
 - **Small evacuations:** greedy is already within 3–9 % of the bound, and min-cost flow saves 1–6 %.
-- **Distance from the bound:** min-cost flow stays within about 2.5 % in five scenarios and 10 % on the stress test.
+- **Distance from the bound:** min-cost flow stays within about 2.5 % in six scenarios and 10 % on the stress test.
 - **Trade-offs:** it usually takes longer to compute, and the worst single trip is slightly longer in some small scenarios.
 - **Hazard zones first:** minimising the average alone left people inside flood zones without a place, so the solver fills places from hazard zones first.
 
@@ -207,6 +209,8 @@ cd frontend && npm test
   ```
   Options: `--bbox W S E N` covers a different area (e.g. add Mira-Bhayandar or more of Navi Mumbai); `--no-residential` gives a smaller, faster graph. Downloads are cached in `scripts/.cache/` (gitignored, safe to delete).
 - **Shelters** are municipal schools mapped in OpenStreetMap (incomplete — BMC runs many more) plus open grounds. Capacities are estimates. Swap in the official BMC/MCGM list when you have it; the JSON format is documented in the file.
+- **Flood risk** is a ranking learned from 32 reported spots, not a forecast: it doesn't use rainfall and can't pinpoint where a new flood will start.
+- **Population** is where people live (2011 totals), not where they are at a given hour. That 15 % of residents need a public shelter is an assumption (`EVAC_SHELTER_SHARE`).
 - **Elevation** is a surface model (it includes buildings), so treat it as relative. The water-logging penalty is a modelling assumption, not a hydrological simulation.
 - **Flood hotspots** are approximate and not an official list.
 - **Trains** use average speeds and a fixed emergency capacity (30,000 people/hour per line and direction), not real timetables.
@@ -216,4 +220,4 @@ cd frontend && npm test
 ---
 
 ## 📜 Acknowledgements
-Road, rail and school data © OpenStreetMap contributors. Elevation: Copernicus DEM GLO-30. Geocoding by Komoot Photon and Nominatim. Map tiles © OpenStreetMap. Optional live traffic by TomTom, AI by Google Gemini.
+Road, rail and school data © OpenStreetMap contributors. Elevation: Copernicus DEM GLO-30. Population: Meta and CIESIN High Resolution Settlement Layer (CC BY 4.0), Census of India 2011. Ward boundaries: DataMeet (CC BY-SA 2.5 India). Geocoding by Komoot Photon and Nominatim. Map tiles © OpenStreetMap. Optional live traffic by TomTom, AI by Google Gemini.
